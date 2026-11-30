@@ -122,6 +122,8 @@ type
     function Gerar_Evento_ConciliacaoFinanceira(Idx: Integer): TACBrXmlNode;
     function Gerar_DetalhePagamento(Idx: Integer): TACBrXmlNodeArray;
     function Gerar_Evento_CancConciliacaoFinanceira(Idx: Integer): TACBrXmlNode;
+    function Gerar_Evento_VinculoPagamento(Idx: Integer): TACBrXmlNode;
+    function Gerar_Pagamento(pgto: Tpgto): TACBrXmlNode;
     // Reforma Tributária
     function Gerar_Evento_CancelamentoGenerico(Idx: Integer): TACBrXmlNode;
     function Gerar_Evento_PagIntegLibCredPresAdq(Idx: Integer): TACBrXmlNode;
@@ -156,8 +158,6 @@ type
     function Gerar_gControleEstoque(gControleEstoque: TgControleEstoqueItemNaoFornecido): TACBrXMLNode; overload;
     function Gerar_Evento_AtualizacaoDataPrevisaoEntrega(Idx: Integer): TACBrXmlNode;
     function Gerar_Evento_ManifestacaoPedidoTransfCreditoIBSCBSOperacoesSucessao(Idx: Integer): TACBrXmlNode;
-
-
   public
     constructor Create;
     destructor Destroy; override;
@@ -187,7 +187,7 @@ uses
   ACBrUtil.DateTime,
   ACBrUtil.FilesIO,
   ACBrNFe.RetEnvEvento,
-  pcnConversaoNFe;
+  ACBrNFe.Conversao;
 
 { TEventoNFe }
 
@@ -472,7 +472,7 @@ begin
   Result.AppendChild(AddNode(tcInt, 'P20', 'cOrgaoAutor', 1, 2, 1, Evento[Idx].FInfEvento.detEvento.cOrgaoAutor));
   Result.AppendChild(AddNode(tcStr, 'P21', 'tpAutor', 1, 1, 1, TipoAutorToStr(Evento[Idx].FInfEvento.detEvento.tpAutor)));
   Result.AppendChild(AddNode(tcStr, 'P22', 'verAplic', 1, 20, 1, Evento[Idx].FInfEvento.detEvento.verAplic));
-  Result.AppendChild(AddNode(tcDat, 'P23', 'dPrevEntrega', 8, 8, 1, Evento[Idx].FInfEvento.detEvento.dPrevEntrega));
+  Result.AppendChild(AddNode(tcDat, 'P23', 'dPrevEntrega', 10, 10, 1, Evento[Idx].FInfEvento.detEvento.dPrevEntrega));
 end;
 
 function TEventoNFe.Gerar_Evento_CancComprEntrega(Idx: Integer): TACBrXmlNode;
@@ -748,7 +748,7 @@ begin
   Result.AppendChild(AddNode(tcInt, 'P20', 'cOrgaoAutor', 1, 2, 1, Evento[Idx].FInfEvento.detEvento.cOrgaoAutor));
   Result.AppendChild(AddNode(tcStr, 'P21', 'tpAutor', 1, 1, 1, TipoAutorToStr(Evento[Idx].FInfEvento.detEvento.tpAutor)));
   Result.AppendChild(AddNode(tcStr, 'P22', 'verAplic', 1, 20, 1, Evento[Idx].FInfEvento.detEvento.verAplic));
-  Result.AppendChild(AddNode(tcStr, 'P23', 'indAceitacao', 8, 8, 1, indAceitacaoToStr(Evento[Idx].FInfEvento.detEvento.indAceitacao)));
+  Result.AppendChild(AddNode(tcStr, 'P23', 'indAceitacao', 1, 1, 1, indAceitacaoToStr(Evento[Idx].FInfEvento.detEvento.indAceitacao)));
 end;
 
 function TEventoNFe.Gerar_Evento_PedProrrogacao(Idx: Integer): TACBrXmlNode;
@@ -875,7 +875,7 @@ begin
     Result[i] := CreateElement('detPag');
 
     Result[i].AppendChild(AddNode(tcStr, 'P22', 'indPag', 01, 01, 0,
-      IndpagToStr(Evento[Idx].InfEvento.detEvento.detPag[i].indPag), DSC_INDPAG));
+      IndpagToStrEX(Evento[Idx].InfEvento.detEvento.detPag[i].indPag), DSC_INDPAG));
 
     Result[i].AppendChild(AddNode(tcStr, 'P23', 'tPag', 02, 02, 1,
       FormaPagamentoToStr(Evento[Idx].InfEvento.detEvento.detPag[i].tPag), DSC_TPAG));
@@ -1013,7 +1013,10 @@ begin
   Result.AppendChild(AddNode(tcInt, 'HP15', 'nSeqEvento', 1, 2, 1,
                                             Evento[Idx].FInfEvento.nSeqEvento));
 
-  Result.AppendChild(AddNode(tcStr, 'HP16', 'verEvento', 1, 4, 1, Versao));
+  if Versao <> EmptyStr then
+    Result.AppendChild(AddNode(tcStr, 'HP16', 'verEvento', 1, 4, 1, Versao))
+  else
+    Result.AppendChild(AddNode(tcStr, 'HP16', 'verEvento', 1, 4, 1, Evento[Idx].FInfEvento.versaoEvento));
 
 
   if DescricaoEventoPrecisaDeAcentos(Evento[Idx].InfEvento.tpEvento) then
@@ -1085,6 +1088,9 @@ begin
 
     teManifPedTransfCredIBSSucessao,
     teManifPedTransfCredCBSSucessao : Result.AppendChild(Gerar_Evento_ManifestacaoPedidoTransfCreditoIBSCBSOperacoesSucessao(Idx));
+
+    teVinculoPgto:
+      Result.AppendChild(Gerar_Evento_VinculoPagamento(Idx));
   end;
 end;
 
@@ -1107,6 +1113,45 @@ begin
 
   if Evento[Idx].FInfEvento.detEvento.itemPedido.Count > 990 then
     wAlerta('#1', 'itemPedido', '', ERR_MSG_MAIOR_MAXIMO + '990');
+end;
+
+function TEventoNFe.Gerar_Evento_VinculoPagamento(Idx: Integer): TACBrXmlNode;
+begin
+  Result := CreateElement('detEvento');
+  Result.SetAttribute('versao', Versao);
+
+  Result.AppendChild(AddNode(tcStr, 'P19', 'descEvento', 4, 60, 1,
+                                            Evento[Idx].FInfEvento.DescEvento));
+
+  Result.AppendChild(AddNode(tcInt, 'HP20', 'cOrgaoAutor', 1, 2, 1,
+                                 Evento[Idx].FInfEvento.detEvento.cOrgaoAutor));
+
+  Result.AppendChild(AddNode(tcStr, 'HP21', 'tpAutor', 1, 1, 1,
+                     TipoAutorToStr(Evento[Idx].FInfEvento.detEvento.tpAutor)));
+
+  Result.AppendChild(AddNode(tcStr, 'P22', 'verAplic', 1, 20, 1,
+                                    Evento[Idx].FInfEvento.detEvento.verAplic));
+
+  Result.AppendChild(AddNode(tcStr, 'HP23', 'nProt', 15, 17, 1,
+                                       Evento[Idx].FInfEvento.detEvento.nProt));
+
+  Result.AppendChild(Gerar_Pagamento(Evento[Idx].FInfEvento.detEvento.pgto));
+end;
+
+function TEventoNFe.Gerar_Pagamento(pgto: Tpgto): TACBrXmlNode;
+begin
+  Result := CreateElement('gPgto');
+
+  Result.SetAttribute('idTransacao', pgto.idTransacao);
+
+  Result.AppendChild(AddNode(tcStr, '#44', 'tpMeioPgto', 2, 2, 1,
+                                              pgto.tpMeioPgto, DSC_TPMEIOPGTO));
+
+  Result.AppendChild(AddNode(tcStr, '#44', 'CNPJReceb', 14, 14, 1,
+                           OnlyCPFCNPJAlphaNum(pgto.CNPJReceb), DSC_CNPJRECEB));
+
+  Result.AppendChild(AddNode(tcStr, '#44', 'CNPJBasePSP', 8, 8, 1,
+                       OnlyCPFCNPJAlphaNum(pgto.CNPJBasePSP), DSC_CNPJBASEPSP));
 end;
 
 function TEventoNFe.GetOpcoes: TACBrXmlWriterOptions;
@@ -1307,6 +1352,7 @@ begin
               infEvento.detEvento.gCredPres.New;
               infEvento.detEvento.gCredPres[i].nItem := RetEventoNFe.InfEvento.detEvento.gCredPres[i].nItem;
               infEvento.detEvento.gCredPres[i].vBCCredPres := RetEventoNFe.infEvento.detEvento.gCredPres[i].vBCCredPres;
+              infEvento.detEvento.gCredPres[i].cCredPres := RetEventoNFe.InfEvento.detEvento.gCredPres[i].cCredPres;
               infEvento.detEvento.gCredPres[i].gIBSCredPres.pCredPres := RetEventoNFe.infEvento.detEvento.gCredPres[i].gIBSCredPres.pCredPres;
               infEvento.detEvento.gCredPres[i].gIBSCredPres.vCredPres := RetEventoNFe.infEvento.detEvento.gCredPres[i].gIBSCredPres.vCredPres;
               infEvento.detEvento.gCredPres[i].gCBSCredPres.pCredPres := RetEventoNFe.infEvento.detEvento.gCredPres[i].gCBSCredPres.pCredPres;
@@ -1385,8 +1431,15 @@ begin
               infEvento.detEvento.gCredito[i].vCredCBS := RetEventoNFe.InfEvento.detEvento.gCredito[i].vCredCBS;
             end;
           end;
-      end;
 
+        teVinculoPgto:
+          begin
+            infEvento.detEvento.pgto.idTransacao := RetEventoNFe.InfEvento.detEvento.pgto.idTransacao;
+            infEvento.detEvento.pgto.tpMeioPgto := RetEventoNFe.InfEvento.detEvento.pgto.tpMeioPgto;
+            infEvento.detEvento.pgto.CNPJReceb := RetEventoNFe.InfEvento.detEvento.pgto.CNPJReceb;
+            infEvento.detEvento.pgto.CNPJBasePSP := RetEventoNFe.InfEvento.detEvento.pgto.CNPJBasePSP;
+          end;
+      end;
 
       signature.URI := RetEventoNFe.signature.URI;
       signature.DigestValue := RetEventoNFe.signature.DigestValue;
@@ -1591,7 +1644,7 @@ begin
 
                 ItemDetPag := infEvento.detEvento.detPag.New;
 
-                ItemDetPag.indPag := StrToIndpag(ok, INIRec.ReadString(sSecao, 'indPag', ''));
+                ItemDetPag.indPag := StrToIndpagEX(INIRec.ReadString(sSecao, 'indPag', ''));
                 ItemDetPag.tPag := StrToFormaPagamento(ok, INIRec.ReadString(sSecao, 'tPag', '01'));
                 ItemDetPag.xPag := INIRec.ReadString(sSecao, 'xPag', '');
                 ItemDetPag.vPag := StringToFloatDef(sFim, 0);
@@ -1632,11 +1685,11 @@ begin
 
                 infEvento.detEvento.gConsumoZFM.New;
                 infEvento.detEvento.gConsumoZFM[J].nItem := StrToIntDef(sFim, 0);
-                infEvento.detEvento.gConsumoZFM[J].vIBS := INIRec.ReadFloat(sSecao, 'vIBS', 0);
-                infEvento.detEvento.gConsumoZFM[J].vCBS := INIRec.ReadFloat(sSecao, 'vCBS', 0);
+                infEvento.detEvento.gConsumoZFM[J].vIBS := StringToFloatDef(INIRec.ReadString(sSecao, 'vIBS', ''), 0);
+                infEvento.detEvento.gConsumoZFM[J].vCBS := StringToFloatDef(INIRec.ReadString(sSecao, 'vCBS', ''), 0);
 
                 sSecao := 'gControleEstoque' + IntToStrZero(J+1, 3);
-                infEvento.detEvento.gConsumoZFM[J].gControleEstoque.qtde := INIRec.ReadFloat(sSecao, 'qtde', 0);
+                infEvento.detEvento.gConsumoZFM[J].gControleEstoque.qtde := StringToFloatDef(INIRec.ReadString(sSecao, 'qtde', ''), 0);
                 infEvento.detEvento.gConsumoZFM[J].gControleEstoque.unidade := INIRec.ReadString(sSecao, 'unidade', '');
                 Inc(J);
               end;
@@ -1656,17 +1709,18 @@ begin
 
                 infEvento.detEvento.gPerecimentoForn.New;
                 infEvento.detEvento.gPerecimentoForn[J].nItem := StrToIntDef(sFim, 0);
-                infEvento.detEvento.gPerecimentoForn[J].vIBS := INIRec.ReadFloat(sSecao, 'vIBS', 0);
-                infEvento.detEvento.gPerecimentoForn[J].vCBS := INIRec.ReadFloat(sSecao, 'vCBS', 0);
+                infEvento.detEvento.gPerecimentoForn[J].vIBS := StringToFloatDef(INIRec.ReadString(sSecao, 'vIBS', ''), 0);
+                infEvento.detEvento.gPerecimentoForn[J].vCBS := StringToFloatDef(INIRec.ReadString(sSecao, 'vCBS', ''), 0);
 
                 sSecao := 'gControleEstoque' + IntToStrZero(J+1, 3);
-                infEvento.detEvento.gPerecimentoForn[J].gControleEstoque.qPerecimento := INIRec.ReadFloat(sSecao, 'qPerecimento', 0);
+                infEvento.detEvento.gPerecimentoForn[J].gControleEstoque.qPerecimento := StringToFloatDef(INIRec.ReadString(sSecao, 'qPerecimento', ''), 0);
                 infEvento.detEvento.gPerecimentoForn[J].gControleEstoque.uPerecimento := INIRec.ReadString(sSecao, 'uPerecimento', '');
-                infEvento.detEvento.gPerecimentoForn[J].gControleEstoque.vIBS := INIRec.ReadFloat(sSecao, 'vIBS', 0);
-                infEvento.detEvento.gPerecimentoForn[J].gControleEstoque.vCBS := INIRec.ReadFloat(sSecao, 'vCBS', 0);
+                infEvento.detEvento.gPerecimentoForn[J].gControleEstoque.vIBS := StringToFloatDef(INIRec.ReadString(sSecao, 'vIBS', ''), 0);
+                infEvento.detEvento.gPerecimentoForn[J].gControleEstoque.vCBS := StringToFloatDef(INIRec.ReadString(sSecao, 'vCBS', ''), 0);
                 Inc(J);
               end;
             end;
+
           teFornecNaoRealizPagAntec:
             begin
               infEvento.detEvento.tpAutor := StrToTipoAutor(ok, INIRec.ReadString(sSecao, 'tpAutor', '1'));
@@ -1681,30 +1735,34 @@ begin
 
                 infEvento.detEvento.gItemNaoFornecido.New;
                 infEvento.detEvento.gItemNaoFornecido[J].nItem := StrToIntDef(sFim, 0);
-                infEvento.detEvento.gItemNaoFornecido[J].vIBS := INIRec.ReadFloat(sSecao, 'vIBS', 0);
-                infEvento.detEvento.gItemNaoFornecido[J].vCBS := INIRec.ReadFloat(sSecao, 'vCBS', 0);
+                infEvento.detEvento.gItemNaoFornecido[J].vIBS := StringToFloatDef(INIRec.ReadString(sSecao, 'vIBS', ''), 0);
+                infEvento.detEvento.gItemNaoFornecido[J].vCBS := StringToFloatDef(INIRec.ReadString(sSecao, 'vCBS', ''), 0);
 
                 sSecao := 'gControleEstoque' + IntToStrZero(J+1, 3);
-                infEvento.detEvento.gItemNaoFornecido[J].gControleEstoque.qNaoFornecida := INIRec.ReadFloat(sSecao, 'qNaoFornecida', 0);
+                infEvento.detEvento.gItemNaoFornecido[J].gControleEstoque.qNaoFornecida := StringToFloatDef(INIRec.ReadString(sSecao, 'qNaoFornecida', ''), 0);
                 infEvento.detEvento.gItemNaoFornecido[J].gControleEstoque.uNaoFornecida := INIRec.ReadString(sSecao, 'uNaoFornecida', '');
                 Inc(J);
               end;
             end;
+
           teAtualizacaoDataPrevisaoEntrega:
             begin
               infEvento.detEvento.tpAutor := StrToTipoAutor(ok, INIRec.ReadString(sSecao, 'tpAutor', '1'));
               infEvento.detEvento.dPrevEntrega := INIRec.ReadDate(sSecao, 'dPrevEntrega', 0);
             end;
+
           teManifPedTransfCredIBSSucessao,
           teManifPedTransfCredCBSSucessao:
             begin
               infEvento.detEvento.tpAutor := StrToTipoAutor(ok, INIRec.ReadString(sSecao, 'tpAutor', '8'));
               infEvento.detEvento.indAceitacao := StrToIndAceitacao(INIRec.ReadString(sSecao, 'indAceitacao', ''));
             end;
+
           tePagIntegLibCredPresAdq:
             begin
               infEvento.detEvento.tpAutor := StrToTipoAutor(Ok, INIRec.ReadString(sSecao, 'tpAutor', '1'));
             end;
+
           teSolicApropCredPres:
             begin
               infEvento.detEvento.tpAutor := StrToTipoAutor(Ok, INIRec.ReadString(sSecao, 'tpAutor', '1'));
@@ -1719,24 +1777,26 @@ begin
 
                 infEvento.detEvento.gCredPres.New;
                 infEvento.detEvento.gCredPres[J].nItem := StrToIntDef(sFim, 0);
-                infEvento.detEvento.gCredPres[J].vBCCredPres := INIRec.ReadFloat(sSecao, 'vBCCredPres', 0);
+                infEvento.detEvento.gCredPres[J].vBCCredPres := StringToFloatDef(INIRec.ReadString(sSecao, 'vBCCredPres', ''), 0);
+                infEvento.detEvento.gCredPres[J].cCredPres := StrTocCredPres(INIRec.ReadString(sSecao, 'cCredPres', ''));
 
                 sSecao := 'gIBSCredPres' + IntToStrZero(J+1, 3);
                 if INIRec.SectionExists(sSecao) then
                 begin
-                  infEvento.detEvento.gCredPres[J].gIBSCredPres.pCredPres := INIRec.ReadFloat(sSecao, 'pCredPres', 0);
-                  infEvento.detEvento.gCredPres[J].gIBSCredPres.vCredPres := INIRec.ReadFloat(sSecao, 'vCredPres', 0);
+                  infEvento.detEvento.gCredPres[J].gIBSCredPres.pCredPres := StringToFloatDef(INIRec.ReadString(sSecao, 'pCredPres', ''), 0);
+                  infEvento.detEvento.gCredPres[J].gIBSCredPres.vCredPres := StringToFloatDef(INIRec.ReadString(sSecao, 'vCredPres', ''), 0);
                 end;
                 sSecao := 'gCBSCredPres' + IntToStrZero(J+1, 3);
                 if INIRec.SectionExists(sSecao) then
                 begin
-                  infEvento.detEvento.gCredPres[J].gCBSCredPres.pCredPres := INIRec.ReadFloat(sSecao, 'pCredPres', 0);
-                  infEvento.detEvento.gCredPres[J].gCBSCredPres.vCredPres := INIRec.ReadFloat(sSecao, 'vCredPres', 0);
+                  infEvento.detEvento.gCredPres[J].gCBSCredPres.pCredPres := StringToFloatDef(INIRec.ReadString(sSecao, 'pCredPres', ''), 0);
+                  infEvento.detEvento.gCredPres[J].gCBSCredPres.vCredPres := StringToFloatDef(INIRec.ReadString(sSecao, 'vCredPres', ''), 0);
                 end;
 
                 Inc(J);
               end;
             end;
+
           teDestItemConsPessoal:
             begin
               infEvento.detEvento.tpAutor := StrToTipoAutor(Ok, INIRec.ReadString(sSecao, 'tpAutor', '1'));
@@ -1750,11 +1810,11 @@ begin
 
                 infEvento.detEvento.gConsumo.New;
                 infEvento.detEvento.gConsumo[J].nItem := StrToIntDef(sFim, 0);
-                infEvento.detEvento.gConsumo[J].vIBS := INIRec.ReadFloat(sSecao, 'vIBS', 0);
-                infEvento.detEvento.gConsumo[J].vCBS := INIRec.ReadFloat(sSecao, 'vCBS', 0);
+                infEvento.detEvento.gConsumo[J].vIBS := StringToFloatDef(INIRec.ReadString(sSecao, 'vIBS', ''), 0);
+                infEvento.detEvento.gConsumo[J].vCBS := StringToFloatDef(INIRec.ReadString(sSecao, 'vCBS', ''), 0);
 
                 sSecao := 'gControleEstoque' + IntToStrZero(J+1, 3);
-                infEvento.detEvento.gConsumo[J].gControleEstoque.qConsumo := INIRec.ReadFloat(sSecao, 'qConsumo', 0);
+                infEvento.detEvento.gConsumo[J].gControleEstoque.qConsumo := StringToFloatDef(INIRec.ReadString(sSecao, 'qConsumo', ''), 0);
                 infEvento.detEvento.gConsumo[J].gControleEstoque.uConsumo := INIRec.ReadString(sSecao, 'uConsumo', '');
 
                 sSecao := 'DFeReferenciado' + IntToStrZero(J+1, 3);
@@ -1764,6 +1824,7 @@ begin
                 Inc(J);
               end;
             end;
+
           tePerecPerdaRouboFurtoTranspContratAqu:
             begin
               infEvento.detEvento.tpAutor := StrToTipoAutor(Ok, INIRec.ReadString(sSecao, 'tpAutor', '1'));
@@ -1778,20 +1839,22 @@ begin
 
                 infEvento.detEvento.gPerecimento.New;
                 infEvento.detEvento.gPerecimento[J].nItem := StrToIntDef(sFim, 0);
-                infEvento.detEvento.gPerecimento[J].vIBS := INIRec.ReadFloat(sSecao, 'vIBS', 0);
-                infEvento.detEvento.gPerecimento[J].vCBS := INIRec.ReadFloat(sSecao, 'vCBS', 0);
+                infEvento.detEvento.gPerecimento[J].vIBS := StringToFloatDef(INIRec.ReadString(sSecao, 'vIBS', ''), 0);
+                infEvento.detEvento.gPerecimento[J].vCBS := StringToFloatDef(INIRec.ReadString(sSecao, 'vCBS', ''), 0);
 
                 sSecao := 'gControleEstoque' + IntToStrZero(J+1, 3);
-                infEvento.detEvento.gPerecimento[J].gControleEstoque.qPerecimento := INIRec.ReadFloat(sSecao, 'qPerecimento', 0);
+                infEvento.detEvento.gPerecimento[J].gControleEstoque.qPerecimento := StringToFloatDef(INIRec.ReadString(sSecao, 'qPerecimento', ''), 0);
                 infEvento.detEvento.gPerecimento[J].gControleEstoque.uPerecimento := INIRec.ReadString(sSecao, 'uPerecimento', '');
                 Inc(J);
               end;
             end;
+
           teAceiteDebitoApuracaoNotaCredito:
             begin
               infEvento.detEvento.tpAutor := StrToTipoAutor(Ok, INIRec.ReadString(sSecao, 'tpAutor', '1'));
               infEvento.detEvento.indAceitacao := StrToIndAceitacao(INIRec.ReadString(sSecao, 'indAceitacao', '0'));
             end;
+
           teImobilizacaoItem:
             begin
               infEvento.detEvento.tpAutor := StrToTipoAutor(Ok, INIRec.ReadString(sSecao, 'tpAutor', '1'));
@@ -1805,15 +1868,16 @@ begin
 
                 infEvento.detEvento.gImobilizacao.New;
                 infEvento.detEvento.gImobilizacao[J].nItem := StrToIntDef(sFim, 0);
-                infEvento.detEvento.gImobilizacao[J].vIBS := INIRec.ReadFloat(sSecao, 'vIBS', 0);
-                infEvento.detEvento.gImobilizacao[J].vCBS := INIRec.ReadFloat(sSecao, 'vCBS', 0);
+                infEvento.detEvento.gImobilizacao[J].vIBS := StringToFloatDef(INIRec.ReadString(sSecao, 'vIBS', ''), 0);
+                infEvento.detEvento.gImobilizacao[J].vCBS := StringToFloatDef(INIRec.ReadString(sSecao, 'vCBS', ''), 0);
 
                 sSecao := 'gControleEstoque' + IntToStrZero(J+1, 3);
-                infEvento.detEvento.gImobilizacao[J].gControleEstoque.qImobilizado := INIRec.ReadFloat(sSecao, 'qImobilizado', 0);
+                infEvento.detEvento.gImobilizacao[J].gControleEstoque.qImobilizado := StringToFloatDef(INIRec.ReadString(sSecao, 'qImobilizado', ''), 0);
                 infEvento.detEvento.gImobilizacao[J].gControleEstoque.uImobilizado := INIRec.ReadString(sSecao, 'uImobilizado', '');
                 Inc(J);
               end;
             end;
+
           teSolicApropCredCombustivel:
             begin
               infEvento.detEvento.tpAutor := StrToTipoAutor(Ok, INIRec.ReadString(sSecao, 'tpAutor', '1'));
@@ -1827,15 +1891,16 @@ begin
 
                 infEvento.detEvento.gConsumoComb.New;
                 infEvento.detEvento.gConsumoComb[J].nItem := StrToIntDef(sFim, 0);
-                infEvento.detEvento.gConsumoComb[J].vIBS := INIRec.ReadFloat(sSecao, 'vIBS', 0);
-                infEvento.detEvento.gConsumoComb[J].vCBS := INIRec.ReadFloat(sSecao, 'vCBS', 0);
+                infEvento.detEvento.gConsumoComb[J].vIBS := StringToFloatDef(INIRec.ReadString(sSecao, 'vIBS', ''), 0);
+                infEvento.detEvento.gConsumoComb[J].vCBS := StringToFloatDef(INIRec.ReadString(sSecao, 'vCBS', ''), 0);
 
                 sSecao := 'gControleEstoque' + IntToStrZero(J+1, 3);
-                infEvento.detEvento.gConsumoComb[J].gControleEstoque.qComb := INIRec.ReadFloat(sSecao, 'qComb', 0);
+                infEvento.detEvento.gConsumoComb[J].gControleEstoque.qComb := StringToFloatDef(INIRec.ReadString(sSecao, 'qComb', ''), 0);
                 infEvento.detEvento.gConsumoComb[J].gControleEstoque.uComb := INIRec.ReadString(sSecao, 'uComb', '');
                 Inc(J);
               end;
             end;
+
           teSolicApropCredBensServicos:
             begin
               infEvento.detEvento.tpAutor := StrToTipoAutor(Ok, INIRec.ReadString(sSecao, 'tpAutor', '1'));
@@ -1849,11 +1914,19 @@ begin
 
                 infEvento.detEvento.gCredito.New;
                 infEvento.detEvento.gCredito[J].nItem := StrToIntDef(sFim, 0);
-                infEvento.detEvento.gCredito[J].vCredIBS := INIRec.ReadFloat(sSecao, 'vCredIBS', 0);
-                infEvento.detEvento.gCredito[J].vCredCBS := INIRec.ReadFloat(sSecao, 'vCredCBS', 0);
+                infEvento.detEvento.gCredito[J].vCredIBS := StringToFloatDef(INIRec.ReadString(sSecao, 'vCredIBS', ''), 0);
+                infEvento.detEvento.gCredito[J].vCredCBS := StringToFloatDef(INIRec.ReadString(sSecao, 'vCredCBS', ''), 0);
 
                 Inc(J);
               end;
+            end;
+
+          teVinculoPgto:
+            begin
+              infEvento.detEvento.pgto.idTransacao := INIRec.ReadString(sSecao, 'idTransacao', '');
+              infEvento.detEvento.pgto.tpMeioPgto := INIRec.ReadString(sSecao, 'tpMeioPgto', '');
+              infEvento.detEvento.pgto.CNPJReceb := INIRec.ReadString(sSecao, 'CNPJReceb', '');
+              infEvento.detEvento.pgto.CNPJBasePSP := INIRec.ReadString(sSecao, 'CNPJBasePSP', '');
             end;
         end;
       end;
@@ -2366,6 +2439,14 @@ begin
               Evento[i].InfEvento.detEvento.gCredito[j].vCredCBS := lAuxJSONObj.AsFloat['vCredCBS'];
             end;
           end;
+
+        teVinculoPgto:
+          begin
+            Evento[i].infEvento.detEvento.pgto.idTransacao := lDetEventoJSONObj.AsString['idTransacao'];
+            Evento[i].infEvento.detEvento.pgto.tpMeioPgto := lDetEventoJSONObj.AsString['tpMeioPgto'];
+            Evento[i].infEvento.detEvento.pgto.CNPJReceb := lDetEventoJSONObj.AsString['CNPJReceb'];
+            Evento[i].infEvento.detEvento.pgto.CNPJBasePSP := lDetEventoJSONObj.AsString['CNPJBasePSP'];
+          end;
       end;
     end;
 
@@ -2636,7 +2717,8 @@ begin
 
     Result[i].AppendChild(Gerar_gControleEstoque(Evento[Idx].InfEvento.detEvento.gConsumo[i].gControleEstoque));
 
-    Result[i].AppendChild(Gerar_DFeReferenciado(Evento[Idx].InfEvento.detEvento.gConsumo[i].DFeReferenciado));
+    if Trim(Evento[Idx].InfEvento.detEvento.gConsumo[i].DFeReferenciado.chaveAcesso) <> '' then
+      Result[i].AppendChild(Gerar_DFeReferenciado(Evento[Idx].InfEvento.detEvento.gConsumo[i].DFeReferenciado));
   end;
 
   if Evento[Idx].FInfEvento.detEvento.gConsumo.Count > 990 then
@@ -2872,8 +2954,8 @@ begin
   Result.AppendChild(AddNode(tcStr, 'P22', 'verAplic', 1, 20, 1,
                                     Evento[Idx].FInfEvento.detEvento.verAplic));
 
-  Result.AppendChild(AddNode(tcInt, 'P23', 'indAceitacao', 1, 2, 1,
-                                    Evento[Idx].FInfEvento.detEvento.indAceitacao));
+  Result.AppendChild(AddNode(tcStr, 'P23', 'indAceitacao', 1, 1, 1,
+                       indAceitacaoToStr(Evento[Idx].FInfEvento.detEvento.indAceitacao)));
 end;
 
 function TEventoNFe.Gerar_gConsumoComb(Idx: Integer): TACBrXmlNodeArray;

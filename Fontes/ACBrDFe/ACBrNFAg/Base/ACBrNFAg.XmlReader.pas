@@ -143,7 +143,7 @@ begin
   Document.Clear();
   Document.LoadFromXml(Arquivo);
 
-  if Document.Root.Name = 'NFAgProc' then
+  if Document.Root.Name = 'nfagProc' then
   begin
     Ler_ProtNFAg(Document.Root.Childrens.Find('protNFAg'));
     NFAgNode := Document.Root.Childrens.Find('NFAg');
@@ -443,7 +443,11 @@ begin
   Prod.cProd := ObterConteudo(ANode.Childrens.FindAnyNs('cProd'), tcStr);
   Prod.xProd := ObterConteudo(ANode.Childrens.FindAnyNs('xProd'), tcStr);
   Prod.cClass := ObterConteudo(ANode.Childrens.FindAnyNs('cClass'), tcStr);
-  Prod.tpCategoria := StrTotpCategoria(ObterConteudo(ANode.Childrens.FindAnyNs('tpCategoria'), tcStr));
+  Lvalor := ObterConteudo(ANode.Childrens.FindAnyNs('tpCategoria'), tcStr);
+
+  if Lvalor <> '' then
+    Prod.tpCategoria := StrTotpCategoria(Lvalor);
+
   Prod.xCategoria := ObterConteudo(ANode.Childrens.FindAnyNs('xCategoria'), tcStr);
   Prod.qEconomias := ObterConteudo(ANode.Childrens.FindAnyNs('qEconomias'), tcStr);
   Prod.uMed := StrTouMedFat(ObterConteudo(ANode.Childrens.FindAnyNs('uMed'), tcStr));
@@ -788,7 +792,7 @@ procedure TNFAgXmlReader.Ler_gQualiAgua(const ANode: TACBrXmlNode;
 var
   xData: string;
   ANodes: TACBrXmlNodeArray;
-  i: Integer;
+  i, mes: Integer;
 begin
   if not Assigned(ANode) then
     Exit;
@@ -797,8 +801,17 @@ begin
 
   if xData <> '' then
   begin
-    xData := '01/' + Copy(xData, 5, 2) + '/' + Copy(xData, 1, 4);
-    gQualiAgua.CompetAnalise := StrToDate(xData);
+    { Conforme consta no Manual a tag contem AAAAMM, mas o portal esta retornando
+      MMAAAA
+    }
+    mes := StrToInt(Copy(xData, 1, 2));
+
+    if (mes >= 1) and (mes <= 12) then
+      xData := '01/' + Copy(xData, 1, 2) + '/' + Copy(xData, 3, 4)
+    else
+      xData := '01/' + Copy(xData, 5, 2) + '/' + Copy(xData, 1, 4);
+
+    gQualiAgua.CompetAnalise := StrToDateDef(xData,0);
   end
   else
     gQualiAgua.CompetAnalise := 0;

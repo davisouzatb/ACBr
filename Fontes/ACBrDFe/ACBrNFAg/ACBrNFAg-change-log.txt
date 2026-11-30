@@ -42,6 +42,21 @@ Símbolo : Significado
 [*]     : Recurso modificado/melhorado
 [-]     : Correção de Bug (assim esperamos)
 
+30/10/2026
+-- ACBrNFAg.XmlReader --
+[-] ACBr-10301: Alteração visando a leitura do campo tpCategoria que é opcional.
+   Por: Microsys Sistemas
+
+13/10/2026
+-- Diversos --
+[*] ACBr-10170: Alterações visando atender a NT 2026/004 versão 1.01
+   Por: Italo Giurizzato Junior
+
+12/10/2026
+-- ACBrNFAgNotasFiscais/ACBrNFAg.XmlReader --
+[-] ACBr-10124: Correções visando realizar a leitura do XML.
+   Por: Leandro Vignoto
+
 06/10/2026
 -- Diversos --
 [*] ACBr-9955: Alterações visando atender a NT 2026/004 versão 1.00

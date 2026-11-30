@@ -42,6 +42,33 @@ Símbolo : Significado
 [*]     : Recurso modificado/melhorado
 [-]     : Correção de Bug (assim esperamos)
 
+27/11/2026
+-- ACBrNFComXmlWriter --
+[*] ACBr 10312 - Alteração visando alimentar as propriedades: GerarGIBSSNZerado, 
+    GerarGCBSSNZerado e GerargIBSCBS conforme as regras constantes na NT 2026/005 
+    versão 1.00
+  Por: Prodata/Italo Giurizzato Junior
+
+23/10/2026
+-- ACBrNFComXmlReader --
+[-] Trocado todos os Find por FindAnyNs, criado a procedure LerICMSSN para realizar a leitura do grupo ICMSSN.
+    Removido da procedure LerICMS as linhas que se referem ao grupo ICMSSN e ao grupo gICMSPrevistoPagtoAntecip.
+   Por: Italo Giurizzato Junior
+
+18/10/2026
+-- ACBrNFComXmlReader/ACBrNFComXmlWriter --
+[-] Ajustes na geração e leitura do grupo <impostos>
+   Por: Italo Giurizzato Junior
+-- ACBrNFComXmlWriter --
+[-] ACBr-10239: Correção visando a gerar o grupo ICMSPrevistoPagtoAntecip dentro do grupo ICMS.
+   Por: Bruno Siqueira
+
+13/10/2026
+-- Diversos --
+[*] ACBr-10172: Alterações visando atender a NT 2026/004 versão 1.01
+[*] ACBr-10152: Alterações visando atender a NT 2026/005 versão 1.00
+   Por: Italo Giurizzato Junior
+
 07/10/2026
 -- Diversos --
 [*] ACBr-9964: Alterações visando atender a NT 2026/004 versão 1.00

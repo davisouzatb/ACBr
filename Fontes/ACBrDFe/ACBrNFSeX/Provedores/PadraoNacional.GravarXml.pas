@@ -41,6 +41,8 @@ uses
   ACBrXmlBase,
   ACBrXmlDocument,
   ACBrNFSeXClass,
+  ACBrDFe.Conversao,
+  ACBrNFSeXConversao,
   ACBrNFSeXGravarXml;
 
 type
@@ -53,6 +55,7 @@ type
   protected
     FpVersao: string;
     LSecao: string;
+//    FpVersaoNT: TVersaoNTPadraoNacional;
 
     function GerarChaveDPS(const AcMun, ACNPJCPF, ASerie, ANumero: string): string;
     function GerarChaveNFSe(const AcMun, AAmbGer, ACNPJCPF,
@@ -68,6 +71,21 @@ type
     function GerarXMLDPS: TACBrXmlNode; virtual;
 
     function GerarXMLInfDps: TACBrXmlNode; virtual;
+    function GerarXMLIBSCBS(IBSCBS: TIBSCBSDPS): TACBrXmlNode; override;
+    function GerarXMLIBSCBSTribValores(valores: Tvalorestrib): TACBrXmlNode; override;
+    function GerarXMLgIBSCBS(gIBSCBS: TgIBSCBS): TACBrXmlNode; override;
+
+    // NT 009
+    function GerarXMLImovelNT009(Imovel: TDadosimovel): TACBrXmlNode;
+    function GerarXMLgLocacao(gLocacao: TgLocacao): TACBrXmlNode;
+    function GerarXMLgUnidImob(gUnidImob: TgUnidImobCollectionItem): TACBrXmlNode;
+    function GerarXMLEnderImovel(ender: TenderImovel): TACBrXmlNode;
+    function GerarXMLgAjusteBCLocImoveis(gAjusteBCLocImoveis: TgAjusteBCLocImoveisCollectionItem): TACBrXmlNode;
+    function GerarXMLbensMoveis(bensMoveis: TbensMoveisCollectionItem): TACBrXmlNode;
+    function GerarXMLcondominios(condominios: Tcondominios): TACBrXmlNode;
+    function GerarXMLgCobranca(gCobranca: TgCobrancaCollectionItem): TACBrXmlNode;
+    function GerarXMLgDetCobranca(gDetCobranca: TgDetCobrancaCollectionItem): TACBrXmlNode;
+    function GerarXMLgDesconto(gDesconto: TgDescontoCollectionItem): TACBrXmlNode;
 
     function GerarXMLSubstituicao: TACBrXmlNode;
 
@@ -106,6 +124,13 @@ type
 
     function GerarXMLServicoPrestado: TACBrXmlNode;
     function GerarXMLDescontos: TACBrXmlNode;
+    function GerarXMLAjusteBC: TACBrXmlNode;
+    function GerarXMLDocAjusteBC: TACBrXmlNode;
+    function GerarXMLListaDocAjusteBC: TACBrXmlNodeArray;
+    function GerarXMLFornecAjusteBC(fornec: TInfoPessoa): TACBrXmlNode;
+    function GerarXMLEnderecoFornecAjusteBC(Endereco: TEndereco): TACBrXmlNode;
+    function GerarXMLEnderecoNacionalFornecAjusteBC(Endereco: TEndereco): TACBrXmlNode;
+    function GerarXMLEnderecoExteriorFornecAjusteBC(Endereco: TEndereco): TACBrXmlNode;
     function GerarXMLDeducoes: TACBrXmlNode;
     function GerarXMLDocDeducoes: TACBrXmlNode;
     function GerarXMLListaDocDeducoes: TACBrXmlNodeArray;
@@ -146,6 +171,9 @@ type
     procedure GerarINIDocumentosDeducoes(AINIRec: TMemIniFile);
     procedure GerarINIDocumentosDeducoesFornecedor(AINIRec: TMemIniFile;
       fornec: TInfoPessoa; Indice: Integer);
+    procedure GerarINIDocAjusteBC(AINIRec: TMemIniFile);
+    procedure GerarINIDocAjusteBCFornec(AINIRec: TMemIniFile;
+      fornec: TInfoPessoa; Indice: Integer);
     procedure GerarINIValoresTribMun(AINIRec: TMemIniFile);
     procedure GerarINIValoresTribFederal(AINIRec: TMemIniFile);
     procedure GerarINIValoresTotalTrib(AINIRec: TMemIniFile);
@@ -167,9 +195,7 @@ uses
   ACBrUtil.DateTime,
   ACBrUtil.Strings,
   ACBrNFSeXConsts,
-  ACBrDFe.Conversao,
   ACBrNFSeX,
-  ACBrNFSeXConversao,
   ACBrValidador;
 
 //==============================================================================
@@ -215,7 +241,7 @@ begin
   Núm. DPS (15)
   }
   cMun  := Poem_Zeros(AcMun, 7);
-  vCNPJ := OnlyNumber(ACNPJCPF);
+  vCNPJ := OnlyCPFCNPJAlphaNum(ACNPJCPF);
 
   if Length(vCNPJ) = 11 then
     tpInsc := '1'
@@ -246,7 +272,7 @@ begin
     }
 
   cMun  := Poem_Zeros(AcMun, 7);
-  vCNPJ := OnlyNumber(ACNPJCPF);
+  vCNPJ := OnlyCPFCNPJAlphaNum(ACNPJCPF);
 
   if Length(vCNPJ) = 11 then
     tpInsc := '1'
@@ -569,6 +595,9 @@ begin
 
   Result.AppendChild(AddNode(tcStr, '#1', 'ambGer', 1, 1, 1, '1', ''));
 
+  Result.AppendChild(AddNode(tcStr, '#1', 'verCalcIBSCBS', 1, 20, 0,
+                                               NFSe.infNFSe.verCalcIBSCBS, ''));
+
   Result.AppendChild(AddNode(tcStr, '#1', 'tpEmis', 1, 1, 1, '2'
                                        {tpEmisToStr(NFSe.infNFSe.tpEmis)}, ''));
 
@@ -675,22 +704,335 @@ begin
   Result.AppendChild(AddNode(tcStr, '#1', 'cMotivoEmisTI', 1, 1, 0,
                                    cMotivoEmisTIToStr(NFSe.cMotivoEmisTI), ''));
 
+  if FpVersaoNT = ntPN009v101 then
+    Result.AppendChild(AddNode(tcStr, '#1', 'finNFSe', 1, 1, 1,
+                                        finNFSeToStr(NFSe.IBSCBS.finNFSe), ''));
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'chNFSeRej', 50, 50, 0,
+                                                           NFSe.chNFSeRej, ''));
+
   Result.AppendChild(AddNode(tcInt, '#1', 'cLocEmi', 7, 7, 1,
                                                        CodigoLocalEmissao, ''));
 
   Result.AppendChild(GerarXMLSubstituicao);
   Result.AppendChild(GerarXMLPrestador);
   Result.AppendChild(GerarXMLTomador);
+
+  if FpVersaoNT = ntPN009v101 then
+  begin
+    Result.AppendChild(AddNode(tcStr, '#1', 'indDest', 1, 1, 1,
+                                        indDestToStr(NFSe.IBSCBS.indDest), ''));
+
+    if (NFSe.IBSCBS.dest.xNome <> '') and GerarDest then
+      Result.AppendChild(GerarXMLDestinatario(NFSe.IBSCBS.dest));
+
+    if Length(NFSe.IBSCBS.dest.xNome) > 150 then
+      wAlerta('#1', 'xNome', '', ERR_MSG_MAIOR);
+  end;
+
   Result.AppendChild(GerarXMLIntermediario);
   Result.AppendChild(GerarXMLServico);
   Result.AppendChild(GerarXMLValores);
 
   // Reforma Tributária
-  if (NFSe.IBSCBS.dest.xNome <> '') or (NFSe.IBSCBS.imovel.cCIB <> '') or
+  if ((FpVersaoNT = ntPNNenhuma) and (NFSe.IBSCBS.dest.xNome <> '')) or
+     (NFSe.IBSCBS.imovel.cCIB <> '') or
      (NFSe.IBSCBS.imovel.ender.CEP <> '') or
      (NFSe.IBSCBS.imovel.ender.endExt.cEndPost <> '') or
+     ((FpVersaoNT = ntPN009v101) and (NFSe.IBSCBS.imovel.cMun > 0)) or
+     ((FpVersaoNT = ntPN009v101) and (NFSe.IBSCBS.bensMoveis.Count > 0)) or
+     ((FpVersaoNT = ntPN009v101) and (NFSe.IBSCBS.condominios.gCobranca.Count > 0)) or
      (NFSe.IBSCBS.valores.trib.gIBSCBS.CST <> cstNenhum) then
     Result.AppendChild(GerarXMLIBSCBS(NFSe.IBSCBS));
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLIBSCBS(IBSCBS: TIBSCBSDPS): TACBrXmlNode;
+var
+  i: Integer;
+begin
+  if FpVersaoNT = ntPNNenhuma then
+  begin
+    Result := inherited GerarXMLIBSCBS(IBSCBS);
+    Exit;
+  end;
+
+  Result := CreateElement(TagIBSCBS);
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'indFinal', 1, 1, NrOcorrindFinal,
+                                           indFinalToStr(IBSCBS.indFinal), ''));
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'cIndOp', 6, 6, 0, IBSCBS.cIndOp, ''));
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'tpOper', 1, 1, NrOcorrtpOper,
+                                        tpOperGovNFSeToStr(IBSCBS.tpOper), ''));
+
+  if IBSCBS.gRefNFSe.Count > 0 then
+    Result.AppendChild(GerarXMLgRefNFSe(IBSCBS.gRefNFSe));
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'tpEnteGov', 1, 1, 0,
+                                         tpEnteGovToStr(IBSCBS.tpEnteGov), ''));
+
+  if IBSCBS.tpEnteGov in [tcgConsorcioPublico, tcgComiteGestorIBS] then
+    wAlerta('#1', 'tpEnteGov', '', ERR_MSG_INVALIDO);
+
+  if (IBSCBS.imovel.cMun > 0) and GerarImovel then
+    Result.AppendChild(GerarXMLImovelNT009(IBSCBS.imovel))
+  else
+  if ((IBSCBS.imovel.cCIB <> '') or (IBSCBS.imovel.ender.xLgr <> '')) and GerarImovel then
+    Result.AppendChild(GerarXMLImovel(IBSCBS.imovel));
+
+  for i := 0 to IBSCBS.bensMoveis.Count - 1 do
+    Result.AppendChild(GerarXMLbensMoveis(IBSCBS.bensMoveis[i]));
+
+  if IBSCBS.bensMoveis.Count > 1000 then
+    wAlerta('#1', 'bensMoveis', '', ERR_MSG_MAIOR_MAXIMO + '1000');
+
+  if IBSCBS.condominios.gCobranca.Count > 0 then
+    Result.AppendChild(GerarXMLcondominios(IBSCBS.condominios));
+
+  Result.AppendChild(GerarXMLIBSCBSTribValores(IBSCBS.valores));
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLIBSCBSTribValores(valores: Tvalorestrib): TACBrXmlNode;
+var
+  TribNode: TACBrXmlNode;
+begin
+  if FpVersaoNT = ntPNNenhuma then
+  begin
+    Result := inherited GerarXMLIBSCBSTribValores(valores);
+    Exit;
+  end;
+
+  Result := CreateElement('valores');
+
+  TribNode := CreateElement('trib');
+
+  TribNode.AppendChild(AddNode(tcStr, '#1', 'CST', 3, 3, 1,
+                                 CSTIBSCBSToStr(valores.trib.gIBSCBS.CST), ''));
+
+  TribNode.AppendChild(AddNode(tcStr, '#1', 'cClassTrib', 6, 6, 1,
+                                          valores.trib.gIBSCBS.cClassTrib, ''));
+
+  if (valores.trib.gIBSCBS.cCredPres <> cpNenhum) or
+     (valores.trib.gIBSCBS.gTribRegular.CSTReg <> cstNenhum)  or
+     ((valores.trib.gIBSCBS.gDif.pDifUF > 0) or (valores.trib.gIBSCBS.gDif.pDifMun > 0) or
+     (valores.trib.gIBSCBS.gDif.pDifCBS > 0)) then
+    TribNode.AppendChild(GerarXMLgIBSCBS(valores.trib.gIBSCBS))
+  else
+  if valores.trib.gIBSCBS.CST in [cst000, cst010, cst011, cst200, cst221,
+                                  cst515, cst550] then
+    TribNode.AppendChild(CreateElement('gIBSCBS'));
+
+  Result.AppendChild(TribNode);
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLgIBSCBS(gIBSCBS: TgIBSCBS): TACBrXmlNode;
+begin
+  if FpVersaoNT = ntPNNenhuma then
+  begin
+    Result := inherited GerarXMLgIBSCBS(gIBSCBS);
+    Exit;
+  end;
+
+  Result := CreateElement('gIBSCBS');
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'cCredPres', 2, 2, NrOcorrcCredPres,
+                                        cCredPresToStr(gIBSCBS.cCredPres), ''));
+
+  if (gIBSCBS.gTribRegular.CSTReg <> cstNenhum) and
+     (gIBSCBS.gTribRegular.cClassTribReg <> '') and GerarTribRegular then
+    Result.AppendChild(GerarXMLgTribRegular(gIBSCBS.gTribRegular));
+
+  if ((gIBSCBS.gDif.pDifUF > 0) or (gIBSCBS.gDif.pDifMun > 0) or
+     (gIBSCBS.gDif.pDifCBS > 0)) and GerargDif then
+    Result.AppendChild(GerarXMLgDif(gIBSCBS.gDif));
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLImovelNT009(
+  Imovel: TDadosimovel): TACBrXmlNode;
+var
+  i: Integer;
+begin
+  Result := CreateElement('imovel');
+
+  Result.AppendChild(AddNode(tcInt, '#1', 'cMun', 7, 7, 1, Imovel.cMun, ''));
+
+  if (Imovel.gLocacao.pCopropriedade > 0) or (Imovel.gLocacao.vTotOper > 0) then
+    Result.AppendChild(GerarXMLgLocacao(Imovel.gLocacao));
+
+  for i := 0 to Imovel.gUnidImob.Count - 1 do
+    Result.AppendChild(GerarXMLgUnidImob(Imovel.gUnidImob[i]));
+
+  if Imovel.gUnidImob.Count > 99 then
+    wAlerta('#1', 'gUnidImob', '', ERR_MSG_MAIOR_MAXIMO + '99');
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLgLocacao(
+  gLocacao: TgLocacao): TACBrXmlNode;
+begin
+  Result := CreateElement('gLocacao');
+
+  Result.AppendChild(AddNode(tcDe2, '#1', 'pCopropriedade', 1, 6, 1,
+                                                gLocacao.pCopropriedade, ''));
+
+  Result.AppendChild(AddNode(tcDe2, '#1', 'vTotOper', 1, 15, 1,
+                                                      gLocacao.vTotOper, ''));
+
+  Result.AppendChild(AddNode(tcDe2, '#1', 'vDescIncondTot', 1, 15, 0,
+                                                gLocacao.vDescIncondTot, ''));
+
+  Result.AppendChild(AddNode(tcDe2, '#1', 'vDescCondTot', 1, 15, 0,
+                                                  gLocacao.vDescCondTot, ''));
+
+  Result.AppendChild(AddNode(tcDat, '#1', 'dVencOrig', 10, 10, 0,
+                                                     gLocacao.dVencOrig, ''));
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLgUnidImob(
+  gUnidImob: TgUnidImobCollectionItem): TACBrXmlNode;
+var
+  i: Integer;
+begin
+  Result := CreateElement('gUnidImob');
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'inscImobFisc', 1, 30, 0,
+                                                 gUnidImob.inscImobFisc, ''));
+
+  if gUnidImob.cCIB <> '' then
+    Result.AppendChild(AddNode(tcStr, '#1', 'cCIB', 8, 8, 1,
+                                                         gUnidImob.cCIB, ''))
+  else
+    Result.AppendChild(GerarXMLEnderImovel(gUnidImob.ender));
+
+  for i := 0 to gUnidImob.gAjusteBCLocImoveis.Count - 1 do
+    Result.AppendChild(GerarXMLgAjusteBCLocImoveis(
+                                           gUnidImob.gAjusteBCLocImoveis[i]));
+
+  if gUnidImob.gAjusteBCLocImoveis.Count > 1000 then
+    wAlerta('#1', 'gAjusteBCLocImoveis', '', ERR_MSG_MAIOR_MAXIMO + '1000');
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLEnderImovel(
+  ender: TenderImovel): TACBrXmlNode;
+begin
+  Result := CreateElement('end');
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'CEP', 8, 8, 1, ender.CEP, ''));
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'xLgr', 1, 255, 1, ender.xLgr, ''));
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'nro', 1, 60, 1, ender.nro, ''));
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'xCpl', 1, 156, 0, ender.xCpl, ''));
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'xBairro', 1, 60, 0,
+                                                            ender.xBairro, ''));
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLgAjusteBCLocImoveis(
+  gAjusteBCLocImoveis: TgAjusteBCLocImoveisCollectionItem): TACBrXmlNode;
+begin
+  Result := CreateElement('gAjusteBCLocImoveis');
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'tpAjusteBCLocImoveis', 2, 2, 1,
+    tpAjusteBCLocImoveisToStr(gAjusteBCLocImoveis.tpAjusteBCLocImoveis), ''));
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'xTpAjusteBCLocImoveis', 1, 150, 0,
+                             gAjusteBCLocImoveis.xTpAjusteBCLocImoveis, ''));
+
+  Result.AppendChild(AddNode(tcDe2, '#1', 'vAjusteBCLocImoveis', 1, 15, 1,
+                               gAjusteBCLocImoveis.vAjusteBCLocImoveis, ''));
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLbensMoveis(
+  bensMoveis: TbensMoveisCollectionItem): TACBrXmlNode;
+begin
+  Result := CreateElement('bensMoveis');
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'cNCMBemMovel', 8, 8, 1,
+                                                 bensMoveis.cNCMBemMovel, ''));
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'xNCMBemMovel', 1, 150, 1,
+                                                 bensMoveis.xNCMBemMovel, ''));
+
+  Result.AppendChild(AddNode(tcInt, '#1', 'qtdNCMBemMovel', 1, 3, 1,
+                                               bensMoveis.qtdNCMBemMovel, ''));
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLcondominios(
+  condominios: Tcondominios): TACBrXmlNode;
+var
+  i: Integer;
+begin
+  Result := CreateElement('condominios');
+
+  Result.AppendChild(AddNode(tcDat, '#1', 'dVencOrig', 10, 10, 1,
+                                                    condominios.dVencOrig, ''));
+
+  for i := 0 to condominios.gCobranca.Count - 1 do
+    Result.AppendChild(GerarXMLgCobranca(condominios.gCobranca[i]));
+
+  if condominios.gCobranca.Count > 20 then
+    wAlerta('#1', 'gCobranca', '', ERR_MSG_MAIOR_MAXIMO + '20');
+
+  for i := 0 to condominios.gDesconto.Count - 1 do
+    Result.AppendChild(GerarXMLgDesconto(condominios.gDesconto[i]));
+
+  if condominios.gDesconto.Count > 10 then
+    wAlerta('#1', 'gDesconto', '', ERR_MSG_MAIOR_MAXIMO + '10');
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLgCobranca(
+  gCobranca: TgCobrancaCollectionItem): TACBrXmlNode;
+var
+  i: Integer;
+begin
+  Result := CreateElement('gCobranca');
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'tpCobranca', 2, 2, 1,
+                                                     gCobranca.tpCobranca, ''));
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'xTpCobranca', 1, 150, 0,
+                                                    gCobranca.xTpCobranca, ''));
+
+  Result.AppendChild(AddNode(tcDe2, '#1', 'vCobranca', 1, 15, 1,
+                                                      gCobranca.vCobranca, ''));
+
+  for i := 0 to gCobranca.gDetCobranca.Count - 1 do
+    Result.AppendChild(GerarXMLgDetCobranca(gCobranca.gDetCobranca[i]));
+
+  if gCobranca.gDetCobranca.Count > 20 then
+    wAlerta('#1', 'gDetCobranca', '', ERR_MSG_MAIOR_MAXIMO + '20');
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLgDetCobranca(
+  gDetCobranca: TgDetCobrancaCollectionItem): TACBrXmlNode;
+begin
+  Result := CreateElement('gDetCobranca');
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'tpDetCobranca', 3, 3, 1,
+                                               gDetCobranca.tpDetCobranca, ''));
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'xTpDetCobranca', 1, 150, 0,
+                                              gDetCobranca.xTpDetCobranca, ''));
+
+  Result.AppendChild(AddNode(tcDe2, '#1', 'vDetCobranca', 1, 15, 1,
+                                                gDetCobranca.vDetCobranca, ''));
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLgDesconto(
+  gDesconto: TgDescontoCollectionItem): TACBrXmlNode;
+begin
+  Result := CreateElement('gDesconto');
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'tpDesconto', 1, 1, 1,
+                                                     gDesconto.tpDesconto, ''));
+
+  Result.AppendChild(AddNode(tcDe2, '#1', 'vDesconto', 1, 15, 1,
+                                                      gDesconto.vDesconto, ''));
+
+  Result.AppendChild(AddNode(tcStr, '#1', 'xTpDesconto', 1, 150, 1,
+                                                    gDesconto.xTpDesconto, ''));
 end;
 
 function TNFSeW_PadraoNacional.GerarXMLSubstituicao: TACBrXmlNode;
@@ -1022,12 +1364,14 @@ begin
   Result.AppendChild(GerarXMLLocalPrestacao);
   Result.AppendChild(GerarXMLCodigoServico);
   Result.AppendChild(GerarXMLComercioExterior);
+
   if VersaoNFSe = ve100 then
     Result.AppendChild(GerarXMLLocacaoSubLocacao);
+
   if DevoGerarXMLObra then
     Result.AppendChild(GerarXMLObra);
-  Result.AppendChild(GerarXMLAtividadeEvento);
 
+  Result.AppendChild(GerarXMLAtividadeEvento);
   Result.AppendChild(GerarXMLInformacoesComplementares);
 end;
 
@@ -1046,6 +1390,7 @@ end;
 function TNFSeW_PadraoNacional.GerarXMLCodigoServico: TACBrXmlNode;
 var
   LQuebraLinhaAnterior: string;
+  Descricao: TACBrXmlNode;
 begin
   Result := CreateElement('cServ');
 
@@ -1055,30 +1400,37 @@ begin
   Result.AppendChild(AddNode(tcStr, '#1', 'cTribMun', 3, 3, 0,
                                    NFSe.Servico.CodigoTributacaoMunicipio, ''));
 
+  // The 20/10/2026 restricted-production XSD places the description last.
   if FpAOwner.ConfigGeral.Provedor = proPadraoNacional then
   begin
     LQuebraLinhaAnterior := Opcoes.QuebraLinha;
     try
       // Apenas o emissor nacional recebe LF real em xDescServ.
       Opcoes.QuebraLinha := #10;
-      Result.AppendChild(AddNode(tcStr, '#1', 'xDescServ', 1, 2000, 1,
+      Descricao := AddNode(tcStr, '#1', 'xDescServ', 1, 2000, 1,
         StringReplace(StringReplace(NFSe.Servico.Discriminacao,
           LQuebraLinhaAnterior, #10, [rfReplaceAll]),
-          FpAOwner.ConfigGeral.QuebradeLinha, #10, [rfReplaceAll])));
+          FpAOwner.ConfigGeral.QuebradeLinha, #10, [rfReplaceAll]));
     finally
       Opcoes.QuebraLinha := LQuebraLinhaAnterior;
     end;
   end
   else
-    Result.AppendChild(AddNode(tcStr, '#1', 'xDescServ', 1, 2000, 1,
+    Descricao := AddNode(tcStr, '#1', 'xDescServ', 1, 2000, 1,
       StringReplace(NFSe.Servico.Discriminacao, Opcoes.QuebraLinha,
-                            FpAOwner.ConfigGeral.QuebradeLinha, [rfReplaceAll])));
+                            FpAOwner.ConfigGeral.QuebradeLinha, [rfReplaceAll]));
+
+  if FpVersaoNT = ntPNNenhuma then
+    Result.AppendChild(Descricao);
 
   Result.AppendChild(AddNode(tcStr, '#1', 'cNBS', 9, 9, 0,
                                                    NFSe.Servico.CodigoNBS, ''));
 
   Result.AppendChild(AddNode(tcStr, '#1', 'cIntContrib', 1, 20, 0,
                                             NFSe.Servico.CodigoInterContr, ''));
+
+  if FpVersaoNT = ntPN009v101 then
+    Result.AppendChild(Descricao);
 end;
 
 function TNFSeW_PadraoNacional.GerarXMLComercioExterior: TACBrXmlNode;
@@ -1098,7 +1450,16 @@ begin
     Result.AppendChild(AddNode(tcInt, '#1', 'tpMoeda', 3, 3, 1,
                                               NFSe.Servico.comExt.tpMoeda, ''));
 
-    Result.AppendChild(AddNode(tcDe2, '#1', 'vServMoeda', 1, 15, 1,
+    if FpVersaoNT = ntPN009v101 then
+    begin
+      Result.AppendChild(AddNode(tcStr, '#1', 'nFatura', 1, 20, 0,
+                                              NFSe.Servico.comExt.nFatura, ''));
+
+      Result.AppendChild(AddNode(tcDe2, '#1', 'vFatura', 1, 15, 0,
+                                              NFSe.Servico.comExt.vFatura, ''));
+    end
+    else
+      Result.AppendChild(AddNode(tcDe2, '#1', 'vServMoeda', 1, 15, 1,
                                            NFSe.Servico.comExt.vServMoeda, ''));
 
     Result.AppendChild(AddNode(tcStr, '#1', 'mecAFComexP', 2, 2, 1,
@@ -1110,14 +1471,29 @@ begin
     Result.AppendChild(AddNode(tcStr, '#1', 'movTempBens', 1, 1, 1,
                         movTempBensToStr(NFSe.Servico.comExt.movTempBens), ''));
 
-    Result.AppendChild(AddNode(tcStr, '#1', 'nDI', 1, 12, 0,
+    if FpVersaoNT = ntPN009v101 then
+    begin
+      Result.AppendChild(AddNode(tcStr, '#1', 'nDUIMP', 15, 15, 0,
+                                               NFSe.Servico.comExt.nDUIMP, ''));
+
+      Result.AppendChild(AddNode(tcStr, '#1', 'nDUE', 14, 14, 0,
+                                                 NFSe.Servico.comExt.nDUE, ''));
+    end
+    else
+    begin
+      Result.AppendChild(AddNode(tcStr, '#1', 'nDI', 1, 12, 0,
                                                   NFSe.Servico.comExt.nDI, ''));
 
-    Result.AppendChild(AddNode(tcStr, '#1', 'nRE', 1, 12, 0,
+      Result.AppendChild(AddNode(tcStr, '#1', 'nRE', 1, 12, 0,
                                                   NFSe.Servico.comExt.nRE, ''));
+    end;
 
     Result.AppendChild(AddNode(tcInt, '#1', 'mdic', 1, 1, 1,
                                                  NFSe.Servico.comExt.mdic, ''));
+
+    if FpVersaoNT = ntPN009v101 then
+      Result.AppendChild(AddNode(tcStr, '#1', 'nContCambio', 1, 20, 0,
+                                          NFSe.Servico.comExt.nContCambio, ''));
   end;
 end;
 
@@ -1215,6 +1591,10 @@ begin
 
     Result.AppendChild(AddNode(tcDat, '#1', 'dtFim', 10, 10, 1,
                                                 NFSe.Servico.Evento.dtFim, ''));
+
+    if (FpVersaoNT = ntPN009v101) and (NFSe.Servico.Evento.cMun > 0) then
+      Result.AppendChild(AddNode(tcInt, '#1', 'cMun', 7, 7, 1,
+                                                 NFSe.Servico.Evento.cMun, ''));
 
     if NFSe.Servico.Evento.idAtvEvt <> '' then
       Result.AppendChild(AddNode(tcStr, '#1', 'idAtvEvt', 1, 30, 1,
@@ -1316,7 +1696,8 @@ begin
     Result.AppendChild(GerarXMLgItemPed);
 
     Result.AppendChild(AddNode(tcStr, '#1', 'xInfComp', 1, 2000, 0,
-                                          NFSe.Servico.infoCompl.xInfComp, ''));
+      StringReplace(NFSe.Servico.infoCompl.xInfComp, Opcoes.QuebraLinha,
+                          FpAOwner.ConfigGeral.QuebradeLinha, [rfReplaceAll])));
   end;
 end;
 
@@ -1347,7 +1728,12 @@ begin
 
   Result.AppendChild(GerarXMLServicoPrestado);
   Result.AppendChild(GerarXMLDescontos);
-  Result.AppendChild(GerarXMLDeducoes);
+
+  if FpVersaoNT = ntPN009v101 then
+    Result.AppendChild(GerarXMLAjusteBC)
+  else
+    Result.AppendChild(GerarXMLDeducoes);
+
   Result.AppendChild(GerarXMLTributacao);
 end;
 
@@ -1403,6 +1789,196 @@ begin
   begin
     Result := CreateElement('vDedRed');
     Result.AppendChild(GerarXMLDocDeducoes);
+  end;
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLAjusteBC: TACBrXmlNode;
+begin
+  Result := nil;
+
+  if (NFSe.Servico.Valores.pAjusteBCISSQN > 0) or
+     (NFSe.Servico.Valores.vAjusteBCISSQN > 0) or
+     (NFSe.Servico.Valores.docAjusteBC.Count > 0) or
+     (NFSe.Servico.Valores.vAjusteBCIBSCBSComExt <> 0) then
+  begin
+    Result := CreateElement('vAjusteBC');
+
+    if NFSe.Servico.Valores.vAjusteBCISSQN > 0 then
+      Result.AppendChild(AddNode(tcDe2, '#1', 'vAjusteBCISSQN', 1, 15, 1,
+                                      NFSe.Servico.Valores.vAjusteBCISSQN, ''))
+    else
+    if NFSe.Servico.Valores.pAjusteBCISSQN > 0 then
+      Result.AppendChild(AddNode(tcDe2, '#1', 'pAjusteBCISSQN', 3, 5, 1,
+                                      NFSe.Servico.Valores.pAjusteBCISSQN, ''));
+
+    if NFSe.Servico.Valores.docAjusteBC.Count > 0 then
+      Result.AppendChild(GerarXMLDocAjusteBC);
+
+    if NFSe.Servico.Valores.vAjusteBCIBSCBSComExt <> 0 then
+      Result.AppendChild(AddNode(tcDe2, '#1', 'vAjusteBCIBSCBSComExt', 1, 16, 1,
+                               NFSe.Servico.Valores.vAjusteBCIBSCBSComExt, ''));
+  end;
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLDocAjusteBC: TACBrXmlNode;
+var
+  nodeArray: TACBrXmlNodeArray;
+  i: Integer;
+begin
+  Result := CreateElement('documentos');
+
+  nodeArray := GerarXMLListaDocAjusteBC;
+
+  if nodeArray <> nil then
+  begin
+    for i := 0 to Length(nodeArray) - 1 do
+    begin
+      Result.AppendChild(nodeArray[i]);
+    end;
+  end;
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLListaDocAjusteBC: TACBrXmlNodeArray;
+var
+  i: integer;
+begin
+  Result := nil;
+  SetLength(Result, NFSe.Servico.Valores.docAjusteBC.Count);
+
+  for i := 0 to NFSe.Servico.Valores.docAjusteBC.Count - 1 do
+  begin
+    Result[i] := CreateElement('docAjusteBC');
+
+    with NFSe.Servico.Valores.docAjusteBC.Items[i] do
+    begin
+      Result[i].AppendChild(AddNode(tcStr, '#1', 'tpAjusteBC', 1, 3, 1,
+                                              tpAjusteBCToStr(tpAjusteBC), ''));
+
+      Result[i].AppendChild(AddNode(tcStr, '#1', 'xTpAjusteBC', 1, 150, 0,
+                                                              xTpAjusteBC, ''));
+
+      Result[i].AppendChild(AddNode(tcDe2, '#1', 'vTotDoc', 1, 15, 1,
+                                                                  vTotDoc, ''));
+
+      Result[i].AppendChild(AddNode(tcDe2, '#1', 'vAjusteAplic', 1, 15, 1,
+                                                             vAjusteAplic, ''));
+
+      Result[i].AppendChild(AddNode(tcDat, '#1', 'dtEmiDoc', 10, 10, 0,
+                                                                 dtEmiDoc, ''));
+
+      Result[i].AppendChild(AddNode(tcDat, '#1', 'dtCompDoc', 10, 10, 0,
+                                                                dtCompDoc, ''));
+
+      if dFeNacional.chaveDFe <> '' then
+        Result[i].AppendChild(GerarXMLdFeNacional(dFeNacional))
+      else
+      if docFiscalOutro.nDocFiscal <> '' then
+        Result[i].AppendChild(GerarXMLdocFiscalOutro(docFiscalOutro))
+      else
+        Result[i].AppendChild(GerarXMLdocOutro(docOutro));
+
+      Result[i].AppendChild(GerarXMLFornecAjusteBC(fornec));
+    end;
+  end;
+
+  if NFSe.Servico.Valores.docAjusteBC.Count > 1000 then
+    wAlerta('#1', 'docAjusteBC', '', ERR_MSG_MAIOR_MAXIMO + '1000');
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLFornecAjusteBC(
+  fornec: TInfoPessoa): TACBrXmlNode;
+begin
+  Result := nil;
+
+  with fornec do
+  begin
+    if (Identificacao.CpfCnpj <> '') or (Identificacao.Nif <> '') or
+       (RazaoSocial <> '') then
+    begin
+      Result := CreateElement('fornec');
+
+      if Identificacao.CpfCnpj <> '' then
+        Result.AppendChild(AddNodeCNPJCPF('#1', '#1', Identificacao.CpfCnpj))
+      else
+      if Identificacao.Nif <> '' then
+        Result.AppendChild(AddNode(tcStr, '#1', 'NIF', 1, 40, 1,
+                                                         Identificacao.Nif, ''))
+      else
+        Result.AppendChild(AddNode(tcStr, '#1', 'cNaoNIF', 1, 1, 1,
+                                       NaoNIFToStr(Identificacao.cNaoNIF), ''));
+
+      Result.AppendChild(AddNode(tcStr, '#1', 'CAEPF', 1, 14, 0,
+                                                      Identificacao.CAEPF, ''));
+
+      Result.AppendChild(AddNode(tcStr, '#1', 'IM', 1, 15, 0,
+                                         Identificacao.InscricaoMunicipal, ''));
+
+      Result.AppendChild(AddNode(tcStr, '#1', 'xNome', 1, 300, 0,
+                                                              RazaoSocial, ''));
+
+      Result.AppendChild(GerarXMLEnderecoFornecAjusteBC(Endereco));
+
+      Result.AppendChild(AddNode(tcStr, '#1', 'fone', 6, 20, 0,
+                                                         Contato.Telefone, ''));
+
+      Result.AppendChild(AddNode(tcStr, '#1', 'email', 1, 80, 0,
+                                                            Contato.Email, ''));
+    end;
+  end;
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLEnderecoFornecAjusteBC(
+  Endereco: TEndereco): TACBrXmlNode;
+begin
+  Result := nil;
+
+  if (Endereco.CodigoMunicipio <> '') or (Endereco.CodigoPais <> 0) then
+  begin
+    Result := CreateElement('end');
+
+    if (Endereco.CodigoMunicipio <> '') then
+      Result.AppendChild(GerarXMLEnderecoNacionalFornecAjusteBC(Endereco))
+    else
+      Result.AppendChild(GerarXMLEnderecoExteriorFornecAjusteBC(Endereco));
+
+    Result.AppendChild(AddNode(tcStr, '#1', 'xLgr', 1, 255, 1, Endereco.Endereco, ''));
+
+    Result.AppendChild(AddNode(tcStr, '#1', 'nro', 1, 60, 1, Endereco.Numero, ''));
+
+    Result.AppendChild(AddNode(tcStr, '#1', 'xCpl', 1, 156, 0, Endereco.Complemento, ''));
+
+    Result.AppendChild(AddNode(tcStr, '#1', 'xBairro', 1, 60, 1, Endereco.Bairro, ''));
+  end;
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLEnderecoNacionalFornecAjusteBC(
+  Endereco: TEndereco): TACBrXmlNode;
+begin
+  Result := CreateElement('endNac');
+
+  with Endereco do
+  begin
+    Result.AppendChild(AddNode(tcStr, '#1', 'cMun', 7, 7, 1, CodigoMunicipio, ''));
+
+    Result.AppendChild(AddNode(tcStr, '#1', 'CEP', 8, 8, 1, CEP, ''));
+  end;
+end;
+
+function TNFSeW_PadraoNacional.GerarXMLEnderecoExteriorFornecAjusteBC(
+  Endereco: TEndereco): TACBrXmlNode;
+begin
+  Result := CreateElement('endExt');
+
+  with Endereco do
+  begin
+    Result.AppendChild(AddNode(tcStr, '#1', 'cPais', 2, 2, 1,
+                                       CodIBGEPaisToSiglaISO2(CodigoPais), ''));
+
+    Result.AppendChild(AddNode(tcStr, '#1', 'cEndPost', 1, 11, 1, CEP, ''));
+
+    Result.AppendChild(AddNode(tcStr, '#1', 'xCidade', 1, 60, 1, xMunicipio, ''));
+
+    Result.AppendChild(AddNode(tcStr, '#1', 'xEstProvReg', 1, 60, 1, UF, ''));
   end;
 end;
 
@@ -1840,11 +2416,51 @@ function TNFSeW_PadraoNacional.GerarXml: Boolean;
 var
   NFSeNode, xmlNode: TACBrXmlNode;
   chave, CodigoMun, CNPJ: string;
+  Ok: Boolean;
 begin
   Configuracao;
   LerParamsTabIni(True);
 
+  if Ambiente = taProducao then
+    FpVersaoNT := StrToVersaoNTPadraoNacional(Ok, FpAOwner.ConfigWebServices.Producao.VersaoNT)
+  else
+    FpVersaoNT := StrToVersaoNTPadraoNacional(Ok, FpAOwner.ConfigWebServices.Homologacao.VersaoNT);
+
   ListaDeAlertas.Clear;
+
+  if not (FpVersaoNT in [ntPNNenhuma, ntPN009v101]) then
+    raise EACBrNFSeException.Create('VersaoNT do Padrao Nacional nao suportada.');
+
+  if FpVersaoNT = ntPN009v101 then
+  begin
+    if VersaoNFSe <> ve101 then
+      raise EACBrNFSeException.Create('NT009 exige a versao XML 1.01 da DPS.');
+
+    // O pacote de producao restrita de 20/10/2026 admite apenas finNFSe=0.
+    if NFSe.IBSCBS.finNFSe <> fnfsRegular then
+      raise EACBrNFSeException.Create('NT009: finalidade nao suportada pelo pacote de producao restrita de 20/10/2026.');
+
+    if ((NFSe.IBSCBS.indDest = idTomadorAdquirenteDestinatarioIguais) and
+        (NFSe.IBSCBS.dest.xNome <> '')) or
+       ((NFSe.IBSCBS.indDest = idTomadorAdquirenteIguais) and
+        (NFSe.IBSCBS.dest.xNome = '')) then
+      raise EACBrNFSeException.Create('NT009: informe o destinatario conforme indDest.');
+    {
+    if not NFSe.GerarGrupoIBSCBS and
+       ((cCredPresToStr(NFSe.IBSCBS.valores.trib.gIBSCBS.cCredPres) <> '') or
+        (NFSe.IBSCBS.valores.trib.gIBSCBS.gTribRegular.cClassTribReg <> '') or
+        (NFSe.IBSCBS.valores.trib.gIBSCBS.gDif.pDifUF <> 0) or
+        (NFSe.IBSCBS.valores.trib.gIBSCBS.gDif.pDifMun <> 0) or
+        (NFSe.IBSCBS.valores.trib.gIBSCBS.gDif.pDifCBS <> 0)) then
+      raise EACBrNFSeException.Create('NT009: o detalhamento IBS/CBS possui valores e nao pode ser omitido.');
+    }
+    // Evita descartar valores de grupos substituidos por vAjusteBC.
+    if ((NFSe.Servico.Valores.ValorDeducoes <> 0) and
+        (NFSe.Servico.Valores.ValorDeducoes <> NFSe.infNFSe.valores.vCalcDR)) or
+       (NFSe.Servico.Valores.DocDeducao.Count > 0) or
+       (NFSe.IBSCBS.valores.gReeRepRes.documentos.Count > 0) then
+      raise EACBrNFSeException.Create('NT009: vDedRed e gReeRepRes nao existem no leiaute NT 009; use vAjusteBCISSQN, pAjusteBCISSQN ou docAjusteBC.');
+  end;
 
   FDocument.Clear();
 
@@ -1929,14 +2545,19 @@ begin
   GerarINIInformacoesComplementaresgItemPed(AINIRec);
   GerarINIValores(AINIRec);
   GerarINIDocumentosDeducoes(AINIRec);
+  GerarINIDocAjusteBC(AINIRec);
   GerarINIValoresTribMun(AINIRec);
   GerarINIValoresTribFederal(AINIRec);
   GerarINIValoresTotalTrib(AINIRec);
 
   // Reforma Tributária
-  if (NFSe.IBSCBS.dest.xNome <> '') or (NFSe.IBSCBS.imovel.cCIB <> '') or
+  if (FpVersaoNT = ntPN009v101) or (NFSe.IBSCBS.dest.xNome <> '') or
+     (NFSe.IBSCBS.imovel.cCIB <> '') or
      (NFSe.IBSCBS.imovel.ender.CEP <> '') or
      (NFSe.IBSCBS.imovel.ender.endExt.cEndPost <> '') or
+     (NFSe.IBSCBS.imovel.cMun > 0) or
+     (NFSe.IBSCBS.bensMoveis.Count > 0) or
+     (NFSe.IBSCBS.condominios.gCobranca.Count > 0) or
      (NFSe.IBSCBS.valores.trib.gIBSCBS.CST <> cstNenhum) then
   begin
     GerarINIIBSCBS(AINIRec, NFSe.IBSCBS);
@@ -1962,14 +2583,19 @@ begin
   GerarINIInformacoesComplementaresgItemPed(AINIRec);
   GerarINIValores(AINIRec);
   GerarINIDocumentosDeducoes(AINIRec);
+  GerarINIDocAjusteBC(AINIRec);
   GerarINIValoresTribMun(AINIRec);
   GerarINIValoresTribFederal(AINIRec);
   GerarINIValoresTotalTrib(AINIRec);
 
   // Reforma Tributária
-  if (NFSe.IBSCBS.dest.xNome <> '') or (NFSe.IBSCBS.imovel.cCIB <> '') or
+  if (FpVersaoNT = ntPN009v101) or (NFSe.IBSCBS.dest.xNome <> '') or
+     (NFSe.IBSCBS.imovel.cCIB <> '') or
      (NFSe.IBSCBS.imovel.ender.CEP <> '') or
      (NFSe.IBSCBS.imovel.ender.endExt.cEndPost <> '') or
+     (NFSe.IBSCBS.imovel.cMun > 0) or
+     (NFSe.IBSCBS.bensMoveis.Count > 0) or
+     (NFSe.IBSCBS.condominios.gCobranca.Count > 0) or
      (NFSe.IBSCBS.valores.trib.gIBSCBS.CST <> cstNenhum) then
     GerarINIIBSCBS(AINIRec, NFSe.IBSCBS);
 end;
@@ -1996,6 +2622,9 @@ begin
     AINIRec.WriteString(LSecao, 'xNBS', NFSe.infNFSe.xNBS);
     AINIRec.WriteString(LSecao, 'verAplic', NFSe.infNFSe.verAplic);
     AINIRec.WriteString(LSecao, 'ambGer', ambGerToStr(NFSe.infNFSe.ambGer));
+
+    if NFSe.infNFSe.verCalcIBSCBS <> '' then
+      AINIRec.WriteString(LSecao, 'verCalcIBSCBS', NFSe.infNFSe.verCalcIBSCBS);
     AINIRec.WriteString(LSecao, 'tpEmis', tpEmisToStr(NFSe.infNFSe.tpEmis));
     AINIRec.WriteString(LSecao, 'procEmi', procEmisToStr(NFSe.infNFSe.procEmi));
     AINIRec.WriteInteger(LSecao, 'cStat', NFSe.infNFSe.cStat);
@@ -2016,6 +2645,10 @@ begin
   AINIRec.WriteString(LSecao, 'tpEmit', tpEmitToStr(NFSe.tpEmit));
   AINIRec.WriteString(LSecao, 'cMotivoEmisTI', cMotivoEmisTIToStr(NFSe.cMotivoEmisTI));
   AINIRec.WriteString(LSecao, 'cLocEmi', NFSe.cLocEmi);
+  AINIRec.WriteString(LSecao, 'chNFSeRej', NFSe.chNFSeRej);
+
+  if FpVersaoNT = ntPN009v101 then
+    AINIRec.WriteString(LSecao, 'finNFSe', finNFSeToStr(NFSe.IBSCBS.finNFSe));
 end;
 
 procedure TNFSeW_PadraoNacional.GerarININFSeSubstituicao(AINIRec: TMemIniFile);
@@ -2137,6 +2770,11 @@ begin
   AINIRec.WriteString(LSecao, 'nDI', NFSe.Servico.comExt.nDI);
   AINIRec.WriteString(LSecao, 'nRE', NFSe.Servico.comExt.nRE);
   AINIRec.WriteInteger(LSecao, 'mdic', NFSe.Servico.comExt.mdic);
+  AINIRec.WriteString(LSecao, 'nFatura', NFSe.Servico.comExt.nFatura);
+  AINIRec.WriteFloat(LSecao, 'vFatura', NFSe.Servico.comExt.vFatura);
+  AINIRec.WriteString(LSecao, 'nDUIMP', NFSe.Servico.comExt.nDUIMP);
+  AINIRec.WriteString(LSecao, 'nDUE', NFSe.Servico.comExt.nDUE);
+  AINIRec.WriteString(LSecao, 'nContCambio', NFSe.Servico.comExt.nContCambio);
 end;
 
 procedure TNFSeW_PadraoNacional.GerarINILocacaoSubLocacao(AINIRec: TMemIniFile);
@@ -2175,6 +2813,9 @@ begin
   AINIRec.WriteString(LSecao, 'dtIni', DateToStr(NFSe.Servico.Evento.dtIni));
   AINIRec.WriteString(LSecao, 'dtFim', DateToStr(NFSe.Servico.Evento.dtFim));
   AINIRec.WriteString(LSecao, 'idAtvEvt', NFSe.Servico.Evento.idAtvEvt);
+
+  if NFSe.Servico.Evento.cMun > 0 then
+    AINIRec.WriteInteger(LSecao, 'cMun', NFSe.Servico.Evento.cMun);
 
   AINIRec.WriteString(LSecao, 'CEP', NFSe.Servico.Evento.Endereco.CEP);
   AINIRec.WriteString(LSecao, 'xMunicipio', NFSe.Servico.Evento.Endereco.xMunicipio);
@@ -2230,6 +2871,11 @@ begin
   AINIRec.WriteFloat(LSecao, 'DescontoCondicionado', NFSe.Servico.Valores.DescontoCondicionado);
   AINIRec.WriteFloat(LSecao, 'AliquotaDeducoes', NFSe.Servico.Valores.AliquotaDeducoes);
   AINIRec.WriteFloat(LSecao, 'ValorDeducoes', NFSe.Servico.Valores.ValorDeducoes);
+  AINIRec.WriteFloat(LSecao, 'pAjusteBCISSQN', NFSe.Servico.Valores.pAjusteBCISSQN);
+  AINIRec.WriteFloat(LSecao, 'vAjusteBCISSQN', NFSe.Servico.Valores.vAjusteBCISSQN);
+
+  if NFSe.Servico.Valores.vAjusteBCIBSCBSComExt <> 0 then
+    AINIRec.WriteFloat(LSecao, 'vAjusteBCIBSCBSComExt', NFSe.Servico.Valores.vAjusteBCIBSCBSComExt);
 end;
 
 procedure TNFSeW_PadraoNacional.GerarINIDocumentosDeducoes(
@@ -2285,6 +2931,73 @@ begin
 
   AINIRec.WriteString(LSecao, 'Telefone', fornec.Contato.Telefone);
   AINIRec.WriteString(LSecao, 'Email', fornec.Contato.Email);
+end;
+
+procedure TNFSeW_PadraoNacional.GerarINIDocAjusteBC(AINIRec: TMemIniFile);
+var
+  i: Integer;
+begin
+  for i := 0 to NFSe.Servico.Valores.docAjusteBC.Count - 1 do
+  begin
+    if i > 998 then
+      Break;
+
+    LSecao := 'docAjusteBC' + IntToStrZero(i+1, 3);
+
+    AINIRec.WriteString(LSecao, 'tpAjusteBC', tpAjusteBCToStr(NFSe.Servico.Valores.docAjusteBC[i].tpAjusteBC));
+    AINIRec.WriteString(LSecao, 'xTpAjusteBC', NFSe.Servico.Valores.docAjusteBC[i].xTpAjusteBC);
+    AINIRec.WriteFloat(LSecao, 'vTotDoc', NFSe.Servico.Valores.docAjusteBC[i].vTotDoc);
+    AINIRec.WriteFloat(LSecao, 'vAjusteAplic', NFSe.Servico.Valores.docAjusteBC[i].vAjusteAplic);
+
+    if NFSe.Servico.Valores.docAjusteBC[i].dtEmiDoc > 0 then
+      AINIRec.WriteString(LSecao, 'dtEmiDoc', DateToStr(NFSe.Servico.Valores.docAjusteBC[i].dtEmiDoc));
+
+    if NFSe.Servico.Valores.docAjusteBC[i].dtCompDoc > 0 then
+      AINIRec.WriteString(LSecao, 'dtCompDoc', DateToStr(NFSe.Servico.Valores.docAjusteBC[i].dtCompDoc));
+
+    AINIRec.WriteString(LSecao, 'tipoChaveDFe', tipoChaveDFeToStr(NFSe.Servico.Valores.docAjusteBC[i].dFeNacional.tipoChaveDFe));
+    AINIRec.WriteString(LSecao, 'xTipoChaveDFe', NFSe.Servico.Valores.docAjusteBC[i].dFeNacional.xTipoChaveDFe);
+    AINIRec.WriteString(LSecao, 'chaveDFe', NFSe.Servico.Valores.docAjusteBC[i].dFeNacional.chaveDFe);
+
+    AINIRec.WriteInteger(LSecao, 'cMunDocFiscal', NFSe.Servico.Valores.docAjusteBC[i].docFiscalOutro.cMunDocFiscal);
+    AINIRec.WriteString(LSecao, 'nDocFiscal', NFSe.Servico.Valores.docAjusteBC[i].docFiscalOutro.nDocFiscal);
+    AINIRec.WriteString(LSecao, 'xDocFiscal', NFSe.Servico.Valores.docAjusteBC[i].docFiscalOutro.xDocFiscal);
+
+    AINIRec.WriteString(LSecao, 'nDoc', NFSe.Servico.Valores.docAjusteBC[i].docOutro.nDoc);
+    AINIRec.WriteString(LSecao, 'xDoc', NFSe.Servico.Valores.docAjusteBC[i].docOutro.xDoc);
+
+    GerarINIDocAjusteBCFornec(AINIRec, NFSe.Servico.Valores.docAjusteBC[i].fornec, i);
+  end;
+end;
+
+procedure TNFSeW_PadraoNacional.GerarINIDocAjusteBCFornec(
+  AINIRec: TMemIniFile; fornec: TInfoPessoa; Indice: Integer);
+begin
+  if (fornec.Identificacao.CpfCnpj <> '') or (fornec.Identificacao.Nif <> '') or
+     (fornec.RazaoSocial <> '') then
+  begin
+    LSecao := 'docAjusteBCFornec' + IntToStrZero(Indice+1, 3);
+
+    AINIRec.WriteString(LSecao, 'CNPJCPF', fornec.Identificacao.CpfCnpj);
+    AINIRec.WriteString(LSecao, 'InscricaoMunicipal', fornec.Identificacao.InscricaoMunicipal);
+    AINIRec.WriteString(LSecao, 'NIF', fornec.Identificacao.NIF);
+    AINIRec.WriteString(LSecao, 'cNaoNIF', NaoNIFToStr(fornec.Identificacao.cNaoNIF));
+    AINIRec.WriteString(LSecao, 'CAEPF', fornec.Identificacao.CAEPF);
+    AINIRec.WriteString(LSecao, 'RazaoSocial', fornec.RazaoSocial);
+
+    AINIRec.WriteString(LSecao, 'CodigoMunicipio', fornec.Endereco.CodigoMunicipio);
+    AINIRec.WriteInteger(LSecao, 'CodigoPais', fornec.Endereco.CodigoPais);
+    AINIRec.WriteString(LSecao, 'CEP', fornec.Endereco.CEP);
+    AINIRec.WriteString(LSecao, 'xMunicipio', fornec.Endereco.xMunicipio);
+    AINIRec.WriteString(LSecao, 'UF', fornec.Endereco.UF);
+    AINIRec.WriteString(LSecao, 'Logradouro', fornec.Endereco.Endereco);
+    AINIRec.WriteString(LSecao, 'Numero', fornec.Endereco.Numero);
+    AINIRec.WriteString(LSecao, 'Complemento', fornec.Endereco.Complemento);
+    AINIRec.WriteString(LSecao, 'Bairro', fornec.Endereco.Bairro);
+
+    AINIRec.WriteString(LSecao, 'Telefone', fornec.Contato.Telefone);
+    AINIRec.WriteString(LSecao, 'Email', fornec.Contato.Email);
+  end;
 end;
 
 procedure TNFSeW_PadraoNacional.GerarINIValoresTribMun(AINIRec: TMemIniFile);

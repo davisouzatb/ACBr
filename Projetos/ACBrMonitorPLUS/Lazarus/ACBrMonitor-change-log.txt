@@ -44,6 +44,64 @@ Símbolo : Significado
 [*]     : Recurso modificado/melhorado
 [-]     : Correção de Bug (assim esperamos)
 
+27/11/2026
+-- ACBrMonitorConsts, DoACBrNFSeUnit --
+[+] ACBR-10178 - Adiciona novo método para consultar os DFes por CNPJCPF e NSU junto ao ambiente nacional.
+   Por: Diego Folieni
+   Veja: https://www.projetoacbr.com.br/forum/topic/96277-novo-m%C3%A9todo-de-consulta-disponibilizado-no-acbrmonitorplus-e-na-acbrlibnfse-para-consultardfe-no-padr%C3%A3o-nacional/    
+
+26/11/2026
+-- ACBrMonitor1 --
+[-] ACBR-10303 - Corrigida a impressão do DANFE Simplificado Tipo 2 (tpImp=6) com o modelo Fortes, que saía na impressora da NF-e (A4) em vez da impressora da NFC-e.
+   Por: Daniel de Morais InfoCotidiano
+   Veja: https://www.projetoacbr.com.br/forum/topic/96110-danfe-tipo-2-esta-imprimindo-na-laser/
+
+23/11/2026
+-- ACBrMonitor1 --
+[*] ACBR-10270 - A opção "Exibir Código GTIN" ([DANFE] ExibirEAN) passa a valer também para o DANFE da Reforma Tributária. Texto da opção alterado para "Exibir Código GTIN(Paisagem/RTC)".
+   Por: Daniel de Morais InfoCotidiano
+--- Diversos ---
+[+] ACBR-10073 - Implementação do DeRE no Monitor (DeRE - Declaracao de Regimes Especificos, IBS/CBS).
+   Por: Renato Rubinho
+
+19/11/2026
+-- ACBrMonitor1, ACBrMonitorConfig, ACBrMonitorConsts --
+[+] ACBR-10250 - Nova opção "Imprimir Código Produto (DANFE RTC)" em DFe Impressão > NFe ([DANFE] ImprimeCodigoProduto, padrão 1) para imprimir o código do produto antes da descrição no DANFE da Reforma Tributária.
+   Por: Daniel de Morais InfoCotidiano
+
+17/11/2026
+-- ACBrMonitor1 --
+[-] ACBR-10091 - CNPJ da Software House e do Usuário (RFD) passam a aceitar somente números e letras, convertendo para maiúsculas na digitação.
+   Por: Daniel de Morais InfoCotidiano
+
+16/11/2026
+-- ACBrMonitor1--
+[+] ACBR-10091 - Ajustes CNPJ Alfanuméricos
+   Por: Daniel de Morais InfoCotidiano
+
+10/11/2026
+-- ACBrMonitor1, ACBrMonitorConfig, ACBrMonitorConsts, DoACBrNFeUnit --
+[+] ACBR-9948 - Nova opção Leiaute DANFE em DFe  Impressão > NFe ([DANFE] LeiauteDANFE: 0 = Padrão, 1 = Reforma Tributária) para imprimir o DANFE no leiaute da NT 2026.010.
+[+] ACBR-9948 - Novo método NFe.SetLeiauteDANFE(nLeiaute) (0 = Padrão, 1 = Reforma Tributária) para alterar a opção Leiaute DANFE.
+   Por: Daniel de Morais InfoCotidiano
+
+27/10/2026
+-- ACBrMonitorConsts, DoACBrNFeUnit --
+[+] ACBR-9000 - ObterDFe - Implementados métodos SAE NFC-e SEFAZ-SP - NFCeListagemChaves e NFCeDownloadXML
+   Por: Renato Rubinho
+   Veja: https://www.projetoacbr.com.br/forum/topic/90552-sefaz-de-sp-disponibiliza-web-service-para-download-dos-xmls-das-nfc-es
+
+26/10/2026
+-- ACBrMonitor1, DoACBrCTeUnit --
+[*] Ajuste visando substituir as ocorrências de pcteConversaoCTe para ACBrCTe.Conversao.
+   Por: Diego Folieni
+   Veja: https://www.projetoacbr.com.br/forum/topic/94539-fim-do-uso-da-unit-pcnconversao-nos-dfe-e-uso-das-units-exclusivas-para-a-rtc/
+
+22/10/2026
+-- DoACBrNFeUnit --
+[-] Melhora condição dos métodos de impressão e PDF para gerar corretamente a ViaConsumidor/ViaEstabelecimento quando DANFe Simplificado Tipo 2
+   Por: Diego Folieni
+
 19/10/2026
 -- DoACBrMDFeUnit --
 [-] ACBR-10070 - MDFe - Corrigido tratamento de erro nos comandos SetFormaEmissao e SetTipoImpressao 

@@ -45,6 +45,33 @@ Símbolo : Significado
 [+]     : Novo recurso
 [*]     : Recurso modificado/melhorado
 [-]     : Correção de Bug (assim esperamos)
+27/11/2026
+-- ACBrNFeDANFeRLRetratoRTC, ACBrNFeDANFeRLPaisagemRTC --
+[-] DANFE RTC: quadro Fatura/Duplicatas passa a imprimir os dados da fatura quando ExibeCampoFatura = True, inclusive sem duplicatas. 
+  Por: Daniel de Morais InfoCotidiano
+
+26/11/2026
+-- ACBrNFeDANFeRLRetratoRTC, ACBrNFeDANFeRLPaisagemRTC --
+[-] #ACBR-10270 - DANFE RTC: razão social, endereço, site e e-mail do emitente limitados ao quadro do emitente, sem invadir o bloco abaixo.
+  DANFE RTC: textos impressos em cinza passam a ser impressos em preto, evitando impressão clara em algumas impressoras.
+  Por: Daniel de Morais InfoCotidiano
+
+23/11/2026
+-- ACBrNFeDANFeRLClass, ACBrNFeDANFeRLRetratoRTC, ACBrNFeDANFeRLPaisagemRTC --
+[+] #ACBR-10270 - A propriedade ExibeEAN passa a imprimir o EAN no DANFE RTC (retrato e paisagem). O DANFE padrão não foi alterado.
+  Por: Daniel de Morais InfoCotidiano
+
+19/11/2026
+-- ACBrNFeDANFeRLRetratoRTC, ACBrNFeDANFeRLPaisagemRTC --
+[+] #ACBR-10250 - Impressão do código do produto (cProd) antes da descrição, no formato "código - descrição", controlada pela propriedade ImprimeCodigoProduto (padrão True).
+  Reduzida a largura da descrição e das informações adicionais do item para o texto não ultrapassar a linha da coluna.
+  Por: Daniel de Morais InfoCotidiano
+
+28/10/2026
+-- Inclusão para novas DANFes RTC --
+[+] #ACBR-9948 - DANFE no leiaute da Reforma Tributária (NT 2026.010 v1.00), modelo retrato e paisagem (ACBR-9986/ACBR-9987).
+  Selecionado no TACBrNFeDANFeRL por LeiauteDANFE = ldReformaTributaria 
+  Por: Daniel de Morais InfoCotidiano
 
 14/09/2026
 -- Ajustes NFE ACBrNFeDANFeRLRetrato--
